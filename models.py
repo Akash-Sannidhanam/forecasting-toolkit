@@ -53,7 +53,10 @@ class StateSpaceForecaster:
         self.used_fallback_ = False
 
     def _base_kwargs(self) -> dict:
-        return {"level": "local linear trend", "seasonal": 7}
+        # Local level (stochastic intercept, fixed slope at 0) rather than LLT —
+        # keeps the model flexible to slow drift without extrapolating a trend
+        # slope over the forecast horizon, which biased point forecasts high.
+        return {"level": "local level", "seasonal": 7}
 
     def fit(self, y: pd.Series) -> "StateSpaceForecaster":
         from statsmodels.tsa.statespace.structural import UnobservedComponents
@@ -64,6 +67,10 @@ class StateSpaceForecaster:
             kwargs["freq_seasonal"] = [
                 {"period": 365.25, "harmonics": self.annual_harmonics}
             ]
+            # Deterministic annual cycle: fit Fourier coefficients once, don't let
+            # them drift year-over-year. Prevents the annual component from soaking
+            # up the low-frequency trend and projecting it forward.
+            kwargs["stochastic_freq_seasonal"] = [False]
 
         try:
             model = UnobservedComponents(y.values.astype(float), **kwargs)
