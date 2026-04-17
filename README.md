@@ -122,9 +122,13 @@ The two models are a **wash on MAPE**: SeasonalNaive's 14.06% and StateSpace's 1
 
 This is the honest picture of what a state-space model buys you on a single well-behaved series: the point forecast is *at best* equivalent to a well-chosen naive baseline, but you gain calibrated intervals, a decomposition you can point at in a review, and metrics that stay interpretable under the full quantile regime. On a portfolio of hundreds of series with weaker weekly structure, or with regressors, or with a hierarchy that has to reconcile, the gap opens up further — which is where the Roadmap picks up.
 
-See plots:
-- [`outputs/forecast_vs_actual.png`](outputs/forecast_vs_actual.png) — last fold, both models, state-space PI shaded
-- [`outputs/fold_mape.png`](outputs/fold_mape.png) — per-fold MAPE
+**Last fold — both models, StateSpace 80% PI shaded:**
+
+![Forecast vs actual, last fold](outputs/forecast_vs_actual.png)
+
+**Per-fold MAPE:**
+
+![Per-fold MAPE](outputs/fold_mape.png)
 
 ---
 
