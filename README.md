@@ -2,6 +2,14 @@
 
 > Production forecasting on real data. State-space models, rolling-origin backtesting, and the method-selection trade-offs for when to reach for what.
 
+## TL;DR
+
+- **Data:** 3 years of NYC yellow-taxi daily pickups (1,096 observations, 2022-01 → 2024-12), streamed from the TLC parquet files and cached locally on first run.
+- **Finding:** A state-space model (local level + weekly + Fourier annual) ties a seasonal-naive baseline on MAPE (~15%) but wins on every other axis — lower MASE (1.53 vs 1.61), lower sMAPE, and 80% prediction intervals that cover 87% empirically vs 59% for the baseline. The value of the sophisticated model isn't a point-accuracy win; it's calibrated uncertainty you can budget against.
+- **Reproduce:** `git clone && pip install -r requirements.txt && python run.py` — full end-to-end run in under 2 minutes on the cached series, ~10 minutes from a cold start.
+
+---
+
 This repo grew out of a pattern I kept running into as a Data Scientist — someone asks what next month's demand (orders, usage, traffic, revenue) is going to look like, and the honest answer is that a single-number forecast hides more than it reveals. You need intervals so leadership can size reserves against uncertainty, you need a decomposition so you can explain what's moving (trend, seasonality, shocks), and you need a backtest that didn't peek at the test window so the accuracy number you quote actually means something. State-space models sit at the intersection of those three needs, and this repo is the place I work through them the same way I learned A/B testing and causal inference — by running the analysis end to end on real data rather than reading about it.
 
 It starts with a **local level + weekly + Fourier-annual** state-space model fit on three years of NYC yellow-taxi daily pickups (2022-01-01 → 2024-12-31), backtested against a seasonal naive baseline with rolling-origin cross-validation. The point of the demo isn't the MAPE number — it's the muscle of looking at a single-number forecast and asking *"what's the interval, what's the decomposition, and how did this model do when it didn't know the answer?"*
