@@ -1,0 +1,16 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.DS_Store
+.ipynb_checkpoints/
+
+# Private strategy docs (design, plan) — never committed
+.private/
+
+# Data cache (regenerated on first run)
+data/*
+!data/.gitkeep
+
+# Metric CSVs regenerated on each run — only PNGs committed
+outputs/*.csv
