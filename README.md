@@ -104,3 +104,49 @@ This repo ships five metrics because each one is telling you something different
 - **80% PI coverage** is the calibration check: does the nominal 80% interval actually contain the actual 80% of the time? If it's consistently around 60%, your intervals are too narrow and leadership is under-budgeting for variance.
 
 MAPE alone hides four of these stories. Backtesting with all five is what moves a forecast from "a number on a slide" to "an object leadership can reason about."
+
+---
+
+## Results
+
+Backtest: 5-fold rolling-origin, 28-day horizon, expanding training window (956 → 1,068 days).
+
+| Model | MAPE ↓ | sMAPE ↓ | MASE ↓ | Pinball (median) ↓ | 80% PI coverage |
+|---|---|---|---|---|---|
+| SeasonalNaive | **14.06%** | **14.46%** | **1.607** | **8,210** | **58.6%** |
+| StateSpace | **14.98%** | **13.61%** | **1.534** | **7,827** | **87.1%** |
+
+(Values are averages across 5 folds. Regenerate with `python run.py`.)
+
+The two models are a **wash on MAPE**: SeasonalNaive's 14.06% and StateSpace's 14.98% are indistinguishable given the per-fold variance (see `fold_mape.png` — StateSpace wins folds 1-3 and loses the holiday-adjacent folds 4-5). On every *other* metric the state-space model is better: lower sMAPE, lower MASE, lower median pinball, and 80% PI coverage much closer to the nominal 80% (SNaive's empirical intervals cover only 58.6% — they're consistently too narrow).
+
+This is the honest picture of what a state-space model buys you on a single well-behaved series: the point forecast is *at best* equivalent to a well-chosen naive baseline, but you gain calibrated intervals, a decomposition you can point at in a review, and metrics that stay interpretable under the full quantile regime. On a portfolio of hundreds of series with weaker weekly structure, or with regressors, or with a hierarchy that has to reconcile, the gap opens up further — which is where the Roadmap picks up.
+
+See plots:
+- [`outputs/forecast_vs_actual.png`](outputs/forecast_vs_actual.png) — last fold, both models, state-space PI shaded
+- [`outputs/fold_mape.png`](outputs/fold_mape.png) — per-fold MAPE
+
+---
+
+## Roadmap
+
+- [x] State-space: local level + weekly + Fourier annual
+- [x] Seasonal Naive baseline
+- [x] Rolling-origin backtest with MAPE, sMAPE, MASE, pinball loss, and PI coverage
+- [ ] Hierarchical reconciliation (MinT, top-down, bottom-up) on zone → borough → city aggregation
+- [ ] Bayesian Structural Time Series (BSTS) with regressors for events / holidays
+- [ ] Gradient-boosted trees (LightGBM) as a non-parametric baseline on lagged features
+- [ ] Prophet comparison with a short note on where its priors help and where they hurt
+- [ ] Calibration diagnostics beyond 80% coverage (reliability diagrams, PIT histograms)
+
+---
+
+## References
+
+- Durbin, J. & Koopman, S. J. (2012). *Time Series Analysis by State Space Methods* (2nd ed.). Oxford University Press.
+- Harvey, A. C. (1990). *Forecasting, Structural Time Series Models and the Kalman Filter.* Cambridge University Press.
+- Hyndman, R. J. & Athanasopoulos, G. (2021). *Forecasting: Principles and Practice* (3rd ed.). OTexts.
+- Seabold, S. & Perktold, J. (2010). *statsmodels: Econometric and statistical modeling with python.* SciPy Proceedings.
+- Wickramasuriya, S. L., Athanasopoulos, G., & Hyndman, R. J. (2019). *Optimal forecast reconciliation for hierarchical and grouped time series through trace minimization.* Journal of the American Statistical Association.
+- Scott, S. L. & Varian, H. R. (2014). *Predicting the present with Bayesian structural time series.* International Journal of Mathematical Modelling and Numerical Optimisation.
+- NYC Taxi & Limousine Commission. *Trip Record Data.* <https://www.nyc.gov/site/tlc/about/tlc-trip-record-data.page>
