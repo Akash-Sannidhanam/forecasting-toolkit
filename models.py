@@ -37,3 +37,55 @@ class SeasonalNaive:
         lo = mean + self._lo_offset
         hi = mean + self._hi_offset
         return mean, lo, hi
+
+
+class StateSpaceForecaster:
+    """statsmodels UnobservedComponents — local linear trend + weekly + Fourier annual.
+
+    If the full model fails to fit (convergence issues on short samples), we
+    fall back to a simpler spec: local linear trend + weekly only. The fallback
+    is logged so the caller knows.
+    """
+
+    def __init__(self, use_annual: bool = True, annual_harmonics: int = 6):
+        self.use_annual = use_annual
+        self.annual_harmonics = annual_harmonics
+        self.used_fallback_ = False
+
+    def _base_kwargs(self) -> dict:
+        return {"level": "local linear trend", "seasonal": 7}
+
+    def fit(self, y: pd.Series) -> "StateSpaceForecaster":
+        from statsmodels.tsa.statespace.structural import UnobservedComponents
+
+        self.y_ = y.copy()
+        kwargs = self._base_kwargs()
+        if self.use_annual:
+            kwargs["freq_seasonal"] = [
+                {"period": 365.25, "harmonics": self.annual_harmonics}
+            ]
+
+        try:
+            model = UnobservedComponents(y.values.astype(float), **kwargs)
+            self.res_ = model.fit(disp=False, maxiter=200)
+        except Exception as exc:
+            if self.use_annual:
+                print(
+                    f"[StateSpace] annual Fourier fit failed ({exc}); "
+                    "falling back to weekly-only"
+                )
+                self.used_fallback_ = True
+                fallback_kwargs = self._base_kwargs()
+                model = UnobservedComponents(y.values.astype(float), **fallback_kwargs)
+                self.res_ = model.fit(disp=False, maxiter=200)
+            else:
+                raise
+        return self
+
+    def predict(self, h: int):
+        fc = self.res_.get_forecast(h)
+        mean = np.asarray(fc.predicted_mean, dtype=float)
+        ci = np.asarray(fc.conf_int(alpha=0.2), dtype=float)  # 80% PI
+        lo = ci[:, 0]
+        hi = ci[:, 1]
+        return mean, lo, hi
