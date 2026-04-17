@@ -67,3 +67,40 @@ What I take away from the demo isn't the specific MAPE number. It's that when le
 | Multi-level hierarchy (SKU → category → region), totals must add up | **Hierarchical reconciliation (MinT, top-down, bottom-up)** | Forecasts each level independently then reconciles; MinT produces coherent forecasts that minimize reconciliation error |
 | Causal question on time-series (intervention effect, pricing change) | **BSTS / CausalImpact** | Models the counterfactual counterfactually; separates the intervention signal from the underlying trend/seasonal |
 | Real A/B test is feasible | **A/B test, then a forecasting model on the residual** | Always preferred when possible; observational methods on a time-series are second-best by design |
+
+---
+
+## What state-space actually does
+
+The structural form is:
+
+```
+y_t  = μ_t + γ_t + s_t + ε_t              (observation)
+μ_t  = μ_{t-1} + η_t                      (level, stochastic)
+γ_t  = -Σ γ_{t-j} + ω_t,  j=1..6          (weekly seasonal, stochastic)
+s_t  = Σ [a_k cos(2πkt/365.25) + b_k sin(2πkt/365.25)],  k=1..6   (Fourier annual, fixed)
+```
+
+`μ_t` is the filtered level — the underlying demand level after seasonality is removed. It's allowed to drift, but no slope is carried forward, which means the forecast doesn't run off on a trend the model can't actually see continuing. `γ_t` absorbs day-of-week — it sums to approximately zero over seven days and is allowed to slowly evolve so the mid-week vs. weekend gap can shift over years. `s_t` is the six-harmonic Fourier representation of annual seasonality — twelve parameters (six sines + six cosines) instead of 365 one-hot dummies, and its coefficients are fit once across the whole training window rather than being allowed to drift year-over-year, which prevents the annual component from soaking up low-frequency level changes.
+
+The Kalman filter runs forward through the data computing the posterior for `μ_t` at each step given everything seen so far. Forecasts for `h` steps ahead come from iterating the state equations forward and integrating the observation equation — no bootstrapping, no hack. The 80% prediction interval is the 10th and 90th percentiles of that propagated forecast distribution.
+
+The piece that matters in practice is that **every component is inspectable**. You can plot the filtered level on its own, see where the weekly pattern tightened or loosened, and look at the annual cycle as a separate curve. That decomposition is what makes state-space useful in finance and operations contexts — it's not just a number, it's an argument about what's driving the number.
+
+---
+
+## Backtesting is the metric, not the model
+
+Most forecasting pitches stop at "here's our MAPE on the holdout." That's a lie by omission, because a single train/test split on a time-series gives you exactly one shot at a moving target — if that one test window happened to be unusually easy or unusually hard, your reported accuracy doesn't generalize.
+
+Rolling-origin cross-validation fixes this. Instead of one split, we refit the model five times, each time training on all data through time *t* and forecasting the next 28 days, for five values of *t* marching forward. The reported accuracy is the average across folds. Variance across folds is a first-class signal too: a model whose MAPE swings from 6% to 33% fold-over-fold is different from one that stays near 14%, even if the averages are the same — and the per-fold bar chart in `outputs/fold_mape.png` is what exposes that.
+
+This repo ships five metrics because each one is telling you something different:
+
+- **MAPE** is the metric a Finance audience expects. Interpret in percent; sensitive to near-zero actuals.
+- **sMAPE** is symmetric — it doesn't asymmetrically punish under-forecasts the way raw MAPE does. Useful when forecasts can be high or low with similar cost.
+- **MASE** scales errors by the in-sample mean absolute error of a seasonal naive. MASE < 1 means your model beats naive on average — an honest, scale-free comparison.
+- **Pinball loss at q=0.1, 0.5, 0.9** measures the quantile forecast, not just the point. A model with a low median pinball but high q=0.1 pinball is over-confident on the downside.
+- **80% PI coverage** is the calibration check: does the nominal 80% interval actually contain the actual 80% of the time? If it's consistently around 60%, your intervals are too narrow and leadership is under-budgeting for variance.
+
+MAPE alone hides four of these stories. Backtesting with all five is what moves a forecast from "a number on a slide" to "an object leadership can reason about."
